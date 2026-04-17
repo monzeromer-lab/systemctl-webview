@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>systemctl webview</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d29922;
+    --blue: #58a6ff;
+    --hover: #1f2937;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 10;
+  }
+  header h1 { font-size: 18px; font-weight: 600; }
+  .controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  input[type="text"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    width: 260px;
+  }
+  input[type="text"]::placeholder { color: var(--text-dim); }
+  select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .stats {
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  thead th {
+    text-align: left;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-dim);
+    font-weight: 500;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    position: sticky;
+    top: 53px;
+    background: var(--bg);
+    cursor: pointer;
+    user-select: none;
+  }
+  thead th:hover { color: var(--text); }
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+  }
+  tbody tr:hover { background: var(--hover); }
+  td { padding: 8px 16px; }
+  .svc-name {
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 13px;
+    color: var(--blue);
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .badge-active { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge-inactive { background: rgba(139,148,158,0.15); color: var(--text-dim); }
+  .badge-failed { background: rgba(248,81,73,0.15); color: var(--red); }
+  .badge-enabled { background: rgba(63,185,80,0.1); color: var(--green); }
+  .badge-disabled { background: rgba(139,148,158,0.1); color: var(--text-dim); }
+  .badge-static { background: rgba(210,153,34,0.1); color: var(--yellow); }
+  .badge-masked { background: rgba(248,81,73,0.1); color: var(--red); }
+  .actions {
+    display: flex;
+    gap: 4px;
+  }
+  .btn {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn:hover { border-color: var(--text-dim); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-danger { border-color: var(--red); color: var(--red); }
+  .btn-danger:hover { background: rgba(248,81,73,0.1); }
+  .btn-success { border-color: var(--green); color: var(--green); }
+  .btn-success:hover { background: rgba(63,185,80,0.1); }
+
+  /* Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: 600px;
+    max-height: 80vh;
+    overflow: auto;
+    padding: 20px;
+  }
+  .modal h2 {
+    font-size: 16px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal pre {
+    background: var(--bg);
+    padding: 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--text-dim);
+    max-height: 50vh;
+  }
+  .close-btn {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 20px;
+    cursor: pointer;
+  }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    z-index: 200;
+    animation: fadeIn 0.2s;
+  }
+  .toast-ok { background: rgba(63,185,80,0.9); color: #fff; }
+  .toast-err { background: rgba(248,81,73,0.9); color: #fff; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; } }
+
+  .loading {
+    text-align: center;
+    padding: 60px;
+    color: var(--text-dim);
+  }
+  .spinner {
+    display: inline-block;
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--blue);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>systemctl webview</h1>
+  <div class="controls">
+    <span class="stats" id="stats"></span>
+    <select id="filterState">
+      <option value="all">All states</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+      <option value="failed">Failed</option>
+    </select>
+    <select id="filterEnabled">
+      <option value="all">All presets</option>
+      <option value="enabled">Enabled</option>
+      <option value="disabled">Disabled</option>
+      <option value="static">Static</option>
+      <option value="masked">Masked</option>
+    </select>
+    <input type="text" id="search" placeholder="Filter services..." autofocus>
+    <button class="btn" onclick="loadServices()">Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div class="loading" id="loading"><span class="spinner"></span>Loading services...</div>
+  <table style="display:none" id="table">
+    <thead>
+      <tr>
+        <th data-sort="name">Service</th>
+        <th data-sort="active">State</th>
+        <th data-sort="sub">Sub</th>
+        <th data-sort="enabled">Preset</th>
+        <th data-sort="description">Description</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</main>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2><span id="modalTitle"></span><button class="close-btn" onclick="closeModal()">&times;</button></h2>
+    <pre id="modalBody"></pre>
+  </div>
+</div>
+
+<script>
+let services = [];
+let sortKey = "name";
+let sortDir = 1;
+
+async function loadServices() {
+  document.getElementById("loading").style.display = "";
+  document.getElementById("table").style.display = "none";
+  try {
+    const res = await fetch("/api/services");
+    services = await res.json();
+    render();
+  } catch (e) {
+    toast("Failed to load services: " + e.message, true);
+  }
+  document.getElementById("loading").style.display = "none";
+  document.getElementById("table").style.display = "";
+}
+
+function filtered() {
+  const q = document.getElementById("search").value.toLowerCase();
+  const state = document.getElementById("filterState").value;
+  const preset = document.getElementById("filterEnabled").value;
+  return services.filter(s => {
+    if (q && !s.name.toLowerCase().includes(q) && !s.description.toLowerCase().includes(q)) return false;
+    if (state !== "all" && s.active !== state) return false;
+    if (preset !== "all" && s.enabled !== preset) return false;
+    return true;
+  }).sort((a, b) => {
+    const av = a[sortKey] || "";
+    const bv = b[sortKey] || "";
+    return av.localeCompare(bv) * sortDir;
+  });
+}
+
+function badge(val, type) {
+  const cls = {
+    active: "badge-active", inactive: "badge-inactive", failed: "badge-failed",
+    enabled: "badge-enabled", disabled: "badge-disabled", static: "badge-static",
+    masked: "badge-masked",
+  }[val] || "badge-inactive";
+  return `<span class="badge ${cls}">${esc(val)}</span>`;
+}
+
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function render() {
+  const list = filtered();
+  document.getElementById("stats").textContent = `${list.length} / ${services.length} services`;
+  const tbody = document.getElementById("tbody");
+  tbody.innerHTML = list.map(s => `
+    <tr>
+      <td class="svc-name"><a href="#" onclick="showStatus('${esc(s.name)}');return false">${esc(s.name)}</a></td>
+      <td>${badge(s.active)}</td>
+      <td style="color:var(--text-dim)">${esc(s.sub)}</td>
+      <td>${badge(s.enabled)}</td>
+      <td style="color:var(--text-dim)">${esc(s.description)}</td>
+      <td class="actions">
+        ${s.active === "active"
+          ? `<button class="btn btn-danger" onclick="act('${esc(s.name)}','stop')">Stop</button>
+             <button class="btn" onclick="act('${esc(s.name)}','restart')">Restart</button>`
+          : `<button class="btn btn-success" onclick="act('${esc(s.name)}','start')">Start</button>`
+        }
+        ${s.enabled === "enabled"
+          ? `<button class="btn btn-danger" onclick="act('${esc(s.name)}','disable')">Disable</button>`
+          : s.enabled === "disabled"
+          ? `<button class="btn btn-success" onclick="act('${esc(s.name)}','enable')">Enable</button>`
+          : ""
+        }
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function act(name, action) {
+  if (!confirm(`${action} ${name}.service?`)) return;
+  try {
+    const res = await fetch(`/api/services/${encodeURIComponent(name)}/${action}`, { method: "POST" });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    toast(data.message);
+    await loadServices();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function showStatus(name) {
+  document.getElementById("modalTitle").textContent = name + ".service";
+  document.getElementById("modalBody").textContent = "Loading...";
+  document.getElementById("modal").classList.add("open");
+  try {
+    const res = await fetch(`/api/services/${encodeURIComponent(name)}/status`);
+    const data = await res.json();
+    document.getElementById("modalBody").textContent = data.status;
+  } catch (e) {
+    document.getElementById("modalBody").textContent = "Error: " + e.message;
+  }
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+}
+
+function toast(msg, isErr) {
+  const el = document.createElement("div");
+  el.className = `toast ${isErr ? "toast-err" : "toast-ok"}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// Sort
+document.querySelectorAll("th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.sort;
+    if (sortKey === key) sortDir *= -1;
+    else { sortKey = key; sortDir = 1; }
+    render();
+  });
+});
+
+// Filter events
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("filterState").addEventListener("change", render);
+document.getElementById("filterEnabled").addEventListener("change", render);
+
+// Close modal on overlay click
+document.getElementById("modal").addEventListener("click", e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// Escape to close modal
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeModal();
+});
+
+loadServices();
+</script>
+
+</body>
+</html>
